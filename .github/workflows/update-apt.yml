@@ -7,6 +7,7 @@ on:
     paths:
       - "debian/trixie/**"
       - ".github/workflows/update-apt.yml"
+      - "scripts/generate-catalog.py"
 
 permissions:
   contents: read
@@ -51,7 +52,8 @@ jobs:
             curl --fail --location --retry 3 https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb --output public/pool/stable/desktop-settings_1.2_all.deb
           fi
           cp wobbo-archive-keyring.asc public/
-          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Stable and Testing channels.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
+      - name: Generate public package catalog
+        run: python3 scripts/generate-catalog.py
       - name: Generate APT indexes
         working-directory: public
         run: |
