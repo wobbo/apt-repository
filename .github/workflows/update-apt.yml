@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "stable/**"
-      - "testing/**"
+      - "debian/trixie/**"
+      - ".github/workflows/update-apt.yml"
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
           shopt -s nullglob
           mkdir -p public/pool/{stable,testing}
           for channel in stable testing; do
-            for deb in "$channel"/*.deb; do
+            for deb in "debian/trixie/$channel"/*.deb; do
               package="$(dpkg-deb -f "$deb" Package)"
               version="$(dpkg-deb -f "$deb" Version)"
               arch="$(dpkg-deb -f "$deb" Architecture)"
