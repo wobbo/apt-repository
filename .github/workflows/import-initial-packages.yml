@@ -1,0 +1,46 @@
+name: One-time import of existing DEB files
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-initial-packages.yml"
+permissions:
+  contents: write
+  actions: write
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import verified release assets into actual Git directories
+        run: |
+          set -euo pipefail
+          import_deb() {
+            local arch="$1" url="$2" file="$3" digest="$4" dest tmp
+            dest="debian/trixie/stable/$arch/$file"
+            tmp="$(mktemp)"
+            curl --fail --location --retry 3 "$url" -o "$tmp"
+            printf '%s  %s\n' "$digest" "$tmp" | sha256sum --check
+            test "$(dpkg-deb -f "$tmp" Architecture)" = "$arch"
+            if [[ -e "$dest" ]]; then
+              cmp "$tmp" "$dest"
+            else
+              mv "$tmp" "$dest"
+            fi
+            rm -f "$tmp"
+            git add -- "$dest"
+          }
+          import_deb all 'https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb' 'desktop-settings_1.2_all.deb' '7aede762465ad01ce8016b64f51a232cae30ee0ecd92e07f2dc12e787e085cf7'
+          import_deb all 'https://github.com/wobbo/rpi500plus-led/releases/download/v4.32/rpi500plus-led_4.32-3_all.deb' 'rpi500plus-led_4.32-3_all.deb' '28d7ee3cfe87d610b168ae46e12da4c2a6e39e870000fc362c88b538029e770c'
+          import_deb arm64 'https://github.com/wobbo/gnome-resources/releases/download/v1.10/resources_1.10.2-1.deb13_arm64.deb' 'resources_1.10.2-1.deb13_arm64.deb' '515760402d6151b04053415fb11bc6e353ee76e62b1bfb6610e3f29563a5f397'
+          import_deb arm64 'https://github.com/wobbo/hdmi-audio-encoder/releases/download/v16.5/hdmi-audio-encoder_16.5-1_arm64.deb' 'hdmi-audio-encoder_16.5-1_arm64.deb' 'cdde7e55ca5348c957762b40388053f22a3e6dcdae3ab6c2074de552dab52af1'
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Import four verified Debian packages into stable directories'
+            git push origin HEAD:main
+          fi
+      - name: Publish imported packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update-apt.yml --ref main
