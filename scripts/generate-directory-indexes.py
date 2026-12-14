@@ -4,7 +4,6 @@ from pathlib import Path
 from html import escape
 from urllib.parse import quote
 from datetime import datetime, timezone
-import os
 import subprocess
 import shutil
 
@@ -19,7 +18,7 @@ for channel in ("stable", "testing"):
         if arch not in ("all", "amd64", "arm64"):
             raise ValueError(f"Unsupported architecture: {arch}")
         target = root / "debian" / "trixie" / channel / arch / deb.name
-        os.link(deb, target)
+        shutil.copy2(deb, target)
 
 for directory in sorted(root.rglob("*")):
     if not directory.is_dir():
