@@ -54,14 +54,6 @@ jobs:
               done
             done
           done
-          # Preserve the initial stable package until its manual upload.
-          found=0
-          for deb in public/pool/stable/*.deb; do
-            if [[ "$(dpkg-deb -f "$deb" Package)" == desktop-settings ]]; then found=1; fi
-          done
-          if [[ "$found" == 0 ]]; then
-            curl --fail --location --retry 3 https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb --output public/pool/stable/desktop-settings_1.2_all.deb
-          fi
           cp wobbo-archive-keyring.asc public/
       - name: Generate APT indexes
         working-directory: public
