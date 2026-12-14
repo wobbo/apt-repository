@@ -2,6 +2,11 @@ name: Publish Wobbo APT repository
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "stable/**"
+      - "testing/**"
 
 permissions:
   contents: read
@@ -20,23 +25,30 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-utils gnupg
-      - name: Download stable package
+      - name: Collect manually uploaded packages
         run: |
           set -euo pipefail
-          mkdir -p public/pool/stable
-          curl --fail --location --retry 3 \
-            https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb \
-            --output public/pool/stable/desktop-settings_1.2_all.deb
-          deb=public/pool/stable/desktop-settings_1.2_all.deb
-          package="$(dpkg-deb -f "$deb" Package)"
-          version="$(dpkg-deb -f "$deb" Version)"
-          arch="$(dpkg-deb -f "$deb" Architecture)"
-          printf 'Package: %s\nVersion: %s\nArchitecture: %s\n' "$package" "$version" "$arch"
-          dpkg --validate-pkgname "$package"
-          dpkg --validate-version "$version"
-          if [[ "$arch" != all ]]; then
-            echo "::error::Expected an architecture-independent package, got $arch"
-            exit 1
+          shopt -s nullglob
+          mkdir -p public/pool/{stable,testing}
+          for channel in stable testing; do
+            for deb in "$channel"/*.deb; do
+              package="$(dpkg-deb -f "$deb" Package)"
+              version="$(dpkg-deb -f "$deb" Version)"
+              arch="$(dpkg-deb -f "$deb" Architecture)"
+              dpkg --validate-pkgname "$package"
+              dpkg --validate-version "$version"
+              case "$arch" in all|arm64|amd64) ;; *) echo "::error::Unsupported architecture: $arch"; exit 1 ;; esac
+              printf '%s: %s %s %s\n' "$channel" "$package" "$version" "$arch"
+              cp -- "$deb" "public/pool/$channel/"
+            done
+          done
+          # Preserve the initial stable package until its manual upload.
+          found=0
+          for deb in public/pool/stable/*.deb; do
+            if [[ "$(dpkg-deb -f "$deb" Package)" == desktop-settings ]]; then found=1; fi
+          done
+          if [[ "$found" == 0 ]]; then
+            curl --fail --location --retry 3 https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb --output public/pool/stable/desktop-settings_1.2_all.deb
           fi
           cp wobbo-archive-keyring.asc public/
           printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Stable and Testing channels.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
