@@ -35,8 +35,17 @@ jobs:
           sudo dpkg-deb --build "$tmp/pkg" "$tmp/$new"
           test "$(dpkg-deb -f "$tmp/$new" Architecture)" = arm64
           test "$(dpkg-deb -f "$tmp/$new" Version)" = 4.32-3+arm64.1
-          # Ensure the installed file contents have not changed.
-          diff -r <(dpkg-deb -c "$src" | sort) <(dpkg-deb -c "$tmp/$new" | sort)
+          # Retain the original data archive byte-for-byte; only control changes.
+          data_member="$(ar t "$src" | grep '^data\.tar')"
+          control_member="$(ar t "$tmp/$new" | grep '^control\.tar')"
+          ar p "$src" debian-binary > "$tmp/debian-binary"
+          ar p "$src" "$data_member" > "$tmp/$data_member"
+          ar p "$tmp/$new" "$control_member" > "$tmp/$control_member"
+          ar cr "$tmp/corrected.deb" "$tmp/debian-binary" "$tmp/$control_member" "$tmp/$data_member"
+          mv "$tmp/corrected.deb" "$tmp/$new"
+          test "$(dpkg-deb -f "$tmp/$new" Architecture)" = arm64
+          test "$(dpkg-deb -f "$tmp/$new" Version)" = 4.32-3+arm64.1
+          cmp <(dpkg-deb --fsys-tarfile "$src") <(dpkg-deb --fsys-tarfile "$tmp/$new")
           for dir in "${dirs[@]}"; do
             mkdir -p "$dir/arm64"
             cp "$tmp/$new" "$dir/arm64/$new"
