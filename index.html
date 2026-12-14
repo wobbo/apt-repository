@@ -5,7 +5,7 @@
 <h1>Wobbo APT Repository</h1>
 <hr>
 <h2>Distributions</h2>
-<ul><li><a href="debian/">debian/</a></li><li><a href="ubuntu/">ubuntu/</a> (not available yet)</li></ul>
+<ul><li><a href="debian/">debian/</a></li><li><a href="ubuntu/">ubuntu/</a> (Raspberry Pi ARM64)</li></ul>
 <h2>APT setup</h2>
 <p>For Debian 13 Trixie and Raspberry Pi OS based on Trixie. Stable is enabled; Testing is disabled. Run on a new installation using Bash.</p>
 <p><a href="wobbo-archive-keyring.asc">Public signing key</a><br>Fingerprint: 0B1FB5A8F83AF6DE9C08F22DEA30624AE5717AFB</p>
@@ -26,6 +26,8 @@ EOF
 done
 sudo apt update</pre>
 <p>Example: <code>sudo apt install desktop-settings</code></p>
+<h2>Ubuntu</h2>
+<p>For Ubuntu on Raspberry Pi (ARM64), use the same setup with <code>Suites: noble</code> (24.04 LTS) or <code>Suites: resolute</code> (26.04 LTS), instead of <code>Suites: trixie</code>.</p>
 <hr>
 <p><a href="dists/">dists/</a> | <a href="pool/">pool/</a> | <a href="https://github.com/wobbo/apt-repository">GitHub</a></p>
 </body></html>

@@ -6,10 +6,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 
 root = Path("public").resolve()
-suite = root / "dists/trixie"
-channels = [c for c in ("stable", "testing") if any((root / "pool" / c).glob("*.deb"))]
+suite_name = sys.argv[1] if len(sys.argv) > 1 else "trixie"
+architectures = sys.argv[2:] or ["arm64", "amd64"]
+suite = root / "dists" / suite_name
+pool = root / "pool" if suite_name == "trixie" else root / "pool" / "ubuntu" / suite_name
+channels = [c for c in ("stable", "testing") if any((pool / c).glob("*.deb"))]
 if not channels:
     raise SystemExit("No packages to index")
 
@@ -21,16 +25,16 @@ with tempfile.TemporaryDirectory(prefix="wobbo-appstream-") as directory:
         "MediaBaseUrl": "https://apt.wobbo.org/appstream/media",
         "Backend": "debian",
         "MetadataType": "YAML",
-        "Suites": {"trixie": {"sections": channels, "architectures": ["arm64", "amd64"]}},
+        "Suites": {suite_name: {"sections": channels, "architectures": architectures}},
         "Icons": {
             "64x64": {"cached": True, "remote": False},
             "128x128": {"cached": True, "remote": True}
         }
     }
     (work / "asgen-config.json").write_text(json.dumps(config), encoding="utf-8")
-    subprocess.run(["appstream-generator", "process", "trixie"], cwd=work, check=True)
+    subprocess.run(["appstream-generator", "process", suite_name], cwd=work, check=True)
     for channel in channels:
-        source = work / "export/data/trixie" / channel
+        source = work / "export/data" / suite_name / channel
         target = suite / channel / "dep11"
         target.mkdir(parents=True, exist_ok=True)
         for file in source.iterdir():
@@ -42,13 +46,16 @@ with tempfile.TemporaryDirectory(prefix="wobbo-appstream-") as directory:
             with gzip.open(compressed, "rb") as src:
                 with compressed.with_suffix("").open("wb") as dst:
                     shutil.copyfileobj(src, dst)
-        for arch in ("arm64", "amd64"):
+        for arch in architectures:
             catalog = target / f"Components-{arch}.yml.gz"
             if not catalog.is_file():
+                # An architecture without packages may have no catalog.
+                if (suite / channel / f"binary-{arch}" / "Packages").stat().st_size == 0:
+                    continue
                 raise RuntimeError(f"Missing AppStream catalog: {catalog}")
             with gzip.open(catalog, "rt", encoding="utf-8") as stream:
                 text = stream.read()
-            if channel == "stable" and any((root / "pool/stable").glob("desktop-settings*.deb")):
+            if suite_name == "trixie" and channel == "stable" and any((pool / "stable").glob("desktop-settings*.deb")):
                 if "org.wobbo.DesktopSettings" not in text or "desktop-settings" not in text:
                     raise RuntimeError(f"Desktop Settings missing from {catalog}")
             print(f"Generated {catalog.relative_to(root)}")

@@ -20,6 +20,14 @@ for channel in ("stable", "testing"):
         target = root / "debian" / "trixie" / channel / arch / deb.name
         shutil.copy2(deb, target)
 
+for suite in ("noble", "resolute"):
+    for channel in ("stable", "testing"):
+        for arch in ("all", "arm64", "amd64"):
+            (root / "ubuntu" / suite / channel / arch).mkdir(parents=True, exist_ok=True)
+        for deb in (root / "pool" / "ubuntu" / suite / channel).glob("*.deb"):
+            arch = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Architecture"], text=True).strip()
+            shutil.copy2(deb, root / "ubuntu" / suite / channel / arch / deb.name)
+
 for directory in sorted(root.rglob("*")):
     if not directory.is_dir():
         continue

@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "debian/trixie/**"
+      - "ubuntu/**"
+      - "scripts/generate-ubuntu.sh"
       - ".github/workflows/update-apt.yml"
       - "scripts/generate-directory-indexes.py"
       - "scripts/generate-appstream.py"
@@ -70,8 +72,14 @@ jobs:
               gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
             done
           done
+      - name: Generate Ubuntu APT indexes
+        run: bash scripts/generate-ubuntu.sh
       - name: Generate AppStream catalog
-        run: python3 scripts/generate-appstream.py
+        run: |
+          python3 scripts/generate-appstream.py
+          for suite in noble resolute; do
+            python3 scripts/generate-appstream.py "$suite" arm64
+          done
       - name: Generate signed repository manifest
         working-directory: public
         run: |
@@ -85,6 +93,17 @@ jobs:
             -o APT::FTPArchive::Release::Components="main stable testing" \
             release dists/trixie > "$RUNNER_TEMP/wobbo-Release"
           mv "$RUNNER_TEMP/wobbo-Release" dists/trixie/Release
+          for suite in noble resolute; do
+            apt-ftparchive \
+              -o APT::FTPArchive::Release::Origin=Wobbo \
+              -o APT::FTPArchive::Release::Label="Wobbo APT Repository" \
+              -o APT::FTPArchive::Release::Suite="$suite" \
+              -o APT::FTPArchive::Release::Codename="$suite" \
+              -o APT::FTPArchive::Release::Architectures=arm64 \
+              -o APT::FTPArchive::Release::Components="stable testing" \
+              release "dists/$suite" > "$RUNNER_TEMP/wobbo-$suite-Release"
+            mv "$RUNNER_TEMP/wobbo-$suite-Release" "dists/$suite/Release"
+          done
       - name: Sign and verify APT repository
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -98,12 +117,13 @@ jobs:
           trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
           fingerprint=0B1FB5A8F83AF6DE9C08F22DEA30624AE5717AFB
-          release=public/dists/trixie/Release
+          gpg --batch --dearmor --output "$GNUPGHOME/public.gpg" public/wobbo-archive-keyring.asc
+          for release in public/dists/*/Release; do
           printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --output "${release%/*}/InRelease" --clearsign "$release"
           printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --output "${release}.gpg" --detach-sign "$release"
-          gpg --batch --dearmor --output "$GNUPGHOME/public.gpg" public/wobbo-archive-keyring.asc
           gpgv --keyring "$GNUPGHOME/public.gpg" "${release%/*}/InRelease"
           gpgv --keyring "$GNUPGHOME/public.gpg" "${release}.gpg" "$release"
+          done
       - name: Generate directory listings
         run: python3 scripts/generate-directory-indexes.py
       - name: Upload Pages artifact
