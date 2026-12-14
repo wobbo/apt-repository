@@ -20,14 +20,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-utils gnupg
-      - name: Download test package
+      - name: Download stable package
         run: |
           set -euo pipefail
-          mkdir -p public/pool/main
+          mkdir -p public/pool/stable
           curl --fail --location --retry 3 \
             https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb \
-            --output public/pool/main/desktop-settings_1.2_all.deb
-          deb=public/pool/main/desktop-settings_1.2_all.deb
+            --output public/pool/stable/desktop-settings_1.2_all.deb
+          deb=public/pool/stable/desktop-settings_1.2_all.deb
           package="$(dpkg-deb -f "$deb" Package)"
           version="$(dpkg-deb -f "$deb" Version)"
           arch="$(dpkg-deb -f "$deb" Architecture)"
@@ -39,16 +39,21 @@ jobs:
             exit 1
           fi
           cp wobbo-archive-keyring.asc public/
-          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Initial test repository.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Stable and Testing channels.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
       - name: Generate APT indexes
         working-directory: public
         run: |
           set -euo pipefail
-          for arch in arm64 amd64; do
-            dir="dists/trixie/main/binary-$arch"
-            mkdir -p "$dir"
-            apt-ftparchive packages pool > "$dir/Packages"
-            gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
+          mkdir -p pool/testing
+          for channel in stable testing main; do
+            for arch in arm64 amd64; do
+              dir="dists/trixie/$channel/binary-$arch"
+              mkdir -p "$dir"
+              source_channel="$channel"
+              if [[ "$channel" == main ]]; then source_channel=stable; fi
+              apt-ftparchive -a "$arch" packages "pool/$source_channel" > "$dir/Packages"
+              gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
+            done
           done
           apt-ftparchive \
             -o APT::FTPArchive::Release::Origin=Wobbo \
@@ -56,7 +61,7 @@ jobs:
             -o APT::FTPArchive::Release::Suite=trixie \
             -o APT::FTPArchive::Release::Codename=trixie \
             -o APT::FTPArchive::Release::Architectures="arm64 amd64" \
-            -o APT::FTPArchive::Release::Components=main \
+            -o APT::FTPArchive::Release::Components="main stable testing" \
             release dists/trixie > "$RUNNER_TEMP/wobbo-Release"
           mv "$RUNNER_TEMP/wobbo-Release" dists/trixie/Release
       - name: Sign and verify APT repository
