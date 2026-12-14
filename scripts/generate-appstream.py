@@ -36,6 +36,12 @@ with tempfile.TemporaryDirectory(prefix="wobbo-appstream-") as directory:
         for file in source.iterdir():
             if file.is_file() and (file.name.startswith("Components-") or file.name.startswith("icons-")):
                 shutil.copy2(file, target / file.name)
+        # APT checks the uncompressed MetaKey in Release before choosing
+        # a compressed download. Include both forms in the signed manifest.
+        for compressed in target.glob("*.gz"):
+            with gzip.open(compressed, "rb") as src:
+                with compressed.with_suffix("").open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
         for arch in ("arm64", "amd64"):
             catalog = target / f"Components-{arch}.yml.gz"
             if not catalog.is_file():
