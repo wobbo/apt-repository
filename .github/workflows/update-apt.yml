@@ -33,15 +33,24 @@ jobs:
           shopt -s nullglob
           mkdir -p public/pool/{stable,testing}
           for channel in stable testing; do
-            for deb in "debian/trixie/$channel"/*.deb; do
-              package="$(dpkg-deb -f "$deb" Package)"
-              version="$(dpkg-deb -f "$deb" Version)"
-              arch="$(dpkg-deb -f "$deb" Architecture)"
-              dpkg --validate-pkgname "$package"
-              dpkg --validate-version "$version"
-              case "$arch" in all|arm64|amd64) ;; *) echo "::error::Unsupported architecture: $arch"; exit 1 ;; esac
-              printf '%s: %s %s %s\n' "$channel" "$package" "$version" "$arch"
-              cp -- "$deb" "public/pool/$channel/"
+            for expected_arch in all amd64 arm64; do
+              for deb in "debian/trixie/$channel/$expected_arch"/*.deb; do
+                package="$(dpkg-deb -f "$deb" Package)"
+                version="$(dpkg-deb -f "$deb" Version)"
+                arch="$(dpkg-deb -f "$deb" Architecture)"
+                dpkg --validate-pkgname "$package"
+                dpkg --validate-version "$version"
+                if [[ "$arch" != "$expected_arch" ]]; then
+                  echo "::error::$deb belongs in $channel/$arch, not $channel/$expected_arch"
+                  exit 1
+                fi
+                if [[ -e "public/pool/$channel/${deb##*/}" ]]; then
+                  echo "::error::Duplicate filename: $deb"
+                  exit 1
+                fi
+                printf '%s: %s %s %s\n' "$channel" "$package" "$version" "$arch"
+                cp -- "$deb" "public/pool/$channel/"
+              done
             done
           done
           # Preserve the initial stable package until its manual upload.
@@ -64,7 +73,7 @@ jobs:
               mkdir -p "$dir"
               source_channel="$channel"
               if [[ "$channel" == main ]]; then source_channel=stable; fi
-              apt-ftparchive -a "$arch" packages "pool/$source_channel" > "$dir/Packages"
+              apt-ftparchive packages "pool/$source_channel" | awk -v arch="$arch" 'BEGIN { RS=""; ORS="\n\n" } $0 ~ ("(^|\n)Architecture: (" arch "|all)(\n|$)")' > "$dir/Packages"
               gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
             done
           done
