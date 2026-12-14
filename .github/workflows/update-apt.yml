@@ -8,6 +8,7 @@ on:
       - "debian/trixie/**"
       - ".github/workflows/update-apt.yml"
       - "scripts/generate-directory-indexes.py"
+      - "scripts/generate-appstream.py"
       - "index.html"
 
 permissions:
@@ -26,7 +27,7 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y apt-utils gnupg
+          sudo apt-get install -y apt-utils gnupg appstream-generator
       - name: Collect manually uploaded packages
         run: |
           set -euo pipefail
@@ -77,6 +78,12 @@ jobs:
               gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
             done
           done
+      - name: Generate AppStream catalog
+        run: python3 scripts/generate-appstream.py
+      - name: Generate signed repository manifest
+        working-directory: public
+        run: |
+          set -euo pipefail
           apt-ftparchive \
             -o APT::FTPArchive::Release::Origin=Wobbo \
             -o APT::FTPArchive::Release::Label="Wobbo APT Repository" \
