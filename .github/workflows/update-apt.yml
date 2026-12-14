@@ -7,7 +7,8 @@ on:
     paths:
       - "debian/trixie/**"
       - ".github/workflows/update-apt.yml"
-      - "scripts/generate-catalog.py"
+      - "scripts/generate-directory-indexes.py"
+      - "index.html"
 
 permissions:
   contents: read
@@ -52,8 +53,6 @@ jobs:
             curl --fail --location --retry 3 https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb --output public/pool/stable/desktop-settings_1.2_all.deb
           fi
           cp wobbo-archive-keyring.asc public/
-      - name: Generate public package catalog
-        run: python3 scripts/generate-catalog.py
       - name: Generate APT indexes
         working-directory: public
         run: |
@@ -97,6 +96,8 @@ jobs:
           gpg --batch --dearmor --output "$GNUPGHOME/public.gpg" public/wobbo-archive-keyring.asc
           gpgv --keyring "$GNUPGHOME/public.gpg" "${release%/*}/InRelease"
           gpgv --keyring "$GNUPGHOME/public.gpg" "${release}.gpg" "$release"
+      - name: Generate directory listings
+        run: python3 scripts/generate-directory-indexes.py
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
