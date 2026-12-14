@@ -1,0 +1,90 @@
+name: Publish Wobbo APT repository
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wobbo-apt-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils gnupg
+      - name: Download test package
+        run: |
+          set -euo pipefail
+          mkdir -p public/pool/main
+          curl --fail --location --retry 3 \
+            https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb \
+            --output public/pool/main/desktop-settings_1.2_all.deb
+          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Package)" = desktop-settings
+          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Version)" = 1.2
+          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Architecture)" = all
+          cp wobbo-archive-keyring.asc public/
+          printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Initial test repository.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
+      - name: Generate APT indexes
+        working-directory: public
+        run: |
+          set -euo pipefail
+          for arch in arm64 amd64; do
+            dir="dists/trixie/main/binary-$arch"
+            mkdir -p "$dir"
+            apt-ftparchive packages pool > "$dir/Packages"
+            gzip -n -c "$dir/Packages" > "$dir/Packages.gz"
+          done
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin=Wobbo \
+            -o APT::FTPArchive::Release::Label="Wobbo APT Repository" \
+            -o APT::FTPArchive::Release::Suite=trixie \
+            -o APT::FTPArchive::Release::Codename=trixie \
+            -o APT::FTPArchive::Release::Architectures="arm64 amd64" \
+            -o APT::FTPArchive::Release::Components=main \
+            release dists/trixie > "$RUNNER_TEMP/wobbo-Release"
+          mv "$RUNNER_TEMP/wobbo-Release" dists/trixie/Release
+      - name: Sign and verify APT repository
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$GPG_PRIVATE_KEY"
+          test -n "$GPG_PASSPHRASE"
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          trap 'gpgconf --kill gpg-agent || true; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          fingerprint=0B1FB5A8F83AF6DE9C08F22DEA30624AE5717AFB
+          release=public/dists/trixie/Release
+          printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --output "${release%/*}/InRelease" --clearsign "$release"
+          printf '%s\n' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --output "${release}.gpg" --detach-sign "$release"
+          gpg --batch --dearmor --output "$GNUPGHOME/public.gpg" public/wobbo-archive-keyring.asc
+          gpgv --keyring "$GNUPGHOME/public.gpg" "${release%/*}/InRelease"
+          gpgv --keyring "$GNUPGHOME/public.gpg" "${release}.gpg" "$release"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
