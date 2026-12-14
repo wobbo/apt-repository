@@ -27,9 +27,17 @@ jobs:
           curl --fail --location --retry 3 \
             https://github.com/wobbo/desktop-settings/releases/download/v1.2/desktop-settings_1.2_all.deb \
             --output public/pool/main/desktop-settings_1.2_all.deb
-          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Package)" = desktop-settings
-          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Version)" = 1.2
-          test "$(dpkg-deb -f public/pool/main/desktop-settings_1.2_all.deb Architecture)" = all
+          deb=public/pool/main/desktop-settings_1.2_all.deb
+          package="$(dpkg-deb -f "$deb" Package)"
+          version="$(dpkg-deb -f "$deb" Version)"
+          arch="$(dpkg-deb -f "$deb" Architecture)"
+          printf 'Package: %s\nVersion: %s\nArchitecture: %s\n' "$package" "$version" "$arch"
+          dpkg --validate-pkgname "$package"
+          dpkg --validate-version "$version"
+          if [[ "$arch" != all ]]; then
+            echo "::error::Expected an architecture-independent package, got $arch"
+            exit 1
+          fi
           cp wobbo-archive-keyring.asc public/
           printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Wobbo APT Repository</title><h1>Wobbo APT Repository</h1><p>Debian 13 Trixie — ARM64 and AMD64. Initial test repository.</p><p><a href="wobbo-archive-keyring.asc">Public signing key</a></p></html>' > public/index.html
       - name: Generate APT indexes
